@@ -48,11 +48,7 @@ run "proxmox_linux_containers" {
             mode = "0666"
           }
         ]
-        ssh = {
-          enabled  = true
-          username = "test-user"
-          password = "test-password"
-        }
+        ssh_enabled = true
       }
       lxc02 = {
         node_name = "pve"
@@ -60,11 +56,7 @@ run "proxmox_linux_containers" {
         initialization = {
           hostname = "database"
         }
-        ssh = {
-          enabled  = false
-          username = "test-user"
-          password = "test-password"
-        }
+        ssh_enabled = false
       }
     }
   }
@@ -93,12 +85,12 @@ run "proxmox_linux_containers" {
   }
 
   assert {
-    condition     = toset(keys(null_resource.ssh)) == toset(["lxc01"])
+    condition     = toset(keys(null_resource.ssh_configuration)) == toset(["lxc01"])
     error_message = "SSH should be configured only for containers with ssh.enabled set to true."
   }
 
   assert {
-    condition     = null_resource.ssh["lxc01"].triggers.vm_id == "101"
+    condition     = null_resource.ssh_configuration["lxc01"].triggers.vm_id == "101"
     error_message = "The SSH resource should target the VM ID of its matching container."
   }
 }

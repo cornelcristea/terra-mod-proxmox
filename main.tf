@@ -1,9 +1,9 @@
 # https://registry.terraform.io/providers/hashicorp/null/latest/docs/resources/resource
-resource "null_resource" "ssh" {
+resource "null_resource" "ssh_configuration" {
   for_each = {
     for key, container in var.proxmox_linux_containers :
     key => container
-    if container.ssh.enabled
+    if container.ssh_enabled
   }
 
   provisioner "local-exec" {
@@ -12,7 +12,8 @@ resource "null_resource" "ssh" {
     }
 
     command = <<-EOT
-      sshpass -e ssh -o StrictHostKeyChecking=no root@${var.proxmox_connection.host} "pct exec ${proxmox_virtual_environment_container.this[each.key].vm_id} -- sh -s" <<'REMOTE_SCRIPT'
+      sshpass -e ssh -o StrictHostKeyChecking=no root@${var.proxmox_connection.host} \
+        "pct exec ${proxmox_virtual_environment_container.this[each.key].vm_id} -- sh -s" <<'REMOTE_SCRIPT'
       set -eu
 
       ID=unmanaged
@@ -57,17 +58,14 @@ resource "null_resource" "ssh" {
         debian|devuan|ubuntu)
           package_manager=apt
           ssh_service=ssh
-          sudo_group=sudo
           ;;
         alpine)
           package_manager=apk
           ssh_service=sshd
-          sudo_group=wheel
           ;;
         arch)
           package_manager=pacman
           ssh_service=sshd
-          sudo_group=wheel
           ;;
         centos|fedora|rhel|rocky|almalinux)
           if command -v dnf >/dev/null 2>&1; then
@@ -76,29 +74,21 @@ resource "null_resource" "ssh" {
             package_manager=yum
           fi
           ssh_service=sshd
-          sudo_group=wheel
           ;;
         gentoo)
           package_manager=emerge
           ssh_service=sshd
-          sudo_group=wheel
           ;;
         nixos)
           package_manager=nix
           ssh_service=sshd
-          sudo_group=wheel
           ;;
         opensuse*)
           package_manager=zypper
           ssh_service=sshd
-          sudo_group=wheel
           ;;
         *)
           package_manager=auto
-          sudo_group=wheel
-          if getent group sudo >/dev/null 2>&1; then
-            sudo_group=sudo
-          fi
           if [ -z "$ssh_service" ]; then
             if command -v systemctl >/dev/null 2>&1 || command -v rc-service >/dev/null 2>&1; then
               ssh_service=sshd
@@ -113,49 +103,49 @@ resource "null_resource" "ssh" {
         case "$package_manager" in
           apt)
             apt-get update
-            apt-get install -y openssh-server sudo
+            apt-get install -y openssh-server
             ;;
           apk)
             apk update
-            apk add bash openssh sudo shadow
+            apk add openssh
             ;;
           pacman)
-            pacman -Syu --noconfirm openssh sudo
+            pacman -Syu --noconfirm openssh
             ;;
           dnf)
-            dnf install -y openssh-server sudo
+            dnf install -y openssh-server
             ;;
           yum)
-            yum install -y openssh-server sudo
+            yum install -y openssh-server
             ;;
           zypper)
             zypper --non-interactive refresh
-            zypper --non-interactive install openssh sudo
+            zypper --non-interactive install openssh
             ;;
           emerge)
-            emerge --ask=n net-misc/openssh app-admin/sudo
+            emerge --ask=n net-misc/openssh
             ;;
           nix)
-            nix-env -iA nixpkgs.openssh nixpkgs.sudo
+            nix-env -iA nixpkgs.openssh
             ;;
           auto)
             if command -v apk >/dev/null 2>&1; then
               apk update
-              apk add bash openssh sudo shadow
+              apk add openssh
             elif command -v apt-get >/dev/null 2>&1; then
               apt-get update
-              apt-get install -y openssh-server sudo
+              apt-get install -y openssh-server
             elif command -v dnf >/dev/null 2>&1; then
-              dnf install -y openssh-server sudo
+              dnf install -y openssh-server
             elif command -v yum >/dev/null 2>&1; then
-              yum install -y openssh-server sudo
+              yum install -y openssh-server
             elif command -v pacman >/dev/null 2>&1; then
-              pacman -Syu --noconfirm openssh sudo
+              pacman -Syu --noconfirm openssh
             elif command -v zypper >/dev/null 2>&1; then
               zypper --non-interactive refresh
-              zypper --non-interactive install openssh sudo
+              zypper --non-interactive install openssh
             elif command -v emerge >/dev/null 2>&1; then
-              emerge --ask=n net-misc/openssh app-admin/sudo
+              emerge --ask=n net-misc/openssh
             else
               echo "No supported package manager found for $ID" >&2
               exit 1
@@ -163,43 +153,65 @@ resource "null_resource" "ssh" {
             ;;
         esac
 
-        if command -v systemctl >/dev/null 2>&1; then
-          if systemctl list-unit-files "$ssh_service.service" --no-legend | grep -q "$ssh_service.service"; then
+      fi
+
+      sshd_config=/etc/ssh/sshd_config
+      if [ ! -f "$sshd_config" ]; then
+        echo "SSH server configuration not found at $sshd_config" >&2
+        exit 1
+      fi
+      config_tmp=$(mktemp "$sshd_config.XXXXXX")
+      {
+        printf 'PermitRootLogin yes\nPasswordAuthentication yes\n'
+        awk 'tolower($1) != "permitrootlogin" && tolower($1) != "passwordauthentication"' "$sshd_config"
+      } > "$config_tmp"
+      if ! sshd -t -f "$config_tmp"; then
+        rm -f "$config_tmp"
+        echo "Invalid SSH server configuration" >&2
+        exit 1
+      fi
+      mv "$config_tmp" "$sshd_config"
+
+      if command -v systemctl >/dev/null 2>&1; then
+        if systemctl list-unit-files "$ssh_service.service" --no-legend | grep -q "$ssh_service.service"; then
+          if [ "$ssh_active" -eq 0 ]; then
             systemctl enable "$ssh_service"
-            systemctl restart "$ssh_service"
-          elif command -v service >/dev/null 2>&1; then
-            service "$ssh_service" restart
-          else
-            echo "No service unit found for $ssh_service on $ID" >&2
-            exit 1
           fi
-        elif command -v rc-service >/dev/null 2>&1; then
-          rc-update add "$ssh_service" default
-          rc-service "$ssh_service" restart
-        elif command -v update-rc.d >/dev/null 2>&1 && command -v service >/dev/null 2>&1; then
-          update-rc.d "$ssh_service" defaults
-          service "$ssh_service" restart
+          systemctl restart "$ssh_service"
         elif command -v service >/dev/null 2>&1; then
           service "$ssh_service" restart
         else
-          echo "No supported service manager found for $ID" >&2
+          echo "No service unit found for $ssh_service on $ID" >&2
           exit 1
         fi
+      elif command -v rc-service >/dev/null 2>&1; then
+        if [ "$ssh_active" -eq 0 ]; then
+          rc-update add "$ssh_service" default
+        fi
+        rc-service "$ssh_service" restart
+      elif command -v update-rc.d >/dev/null 2>&1 && command -v service >/dev/null 2>&1; then
+        if [ "$ssh_active" -eq 0 ]; then
+          update-rc.d "$ssh_service" defaults
+        fi
+        service "$ssh_service" restart
+      elif command -v service >/dev/null 2>&1; then
+        service "$ssh_service" restart
+      else
+        echo "No supported service manager found for $ID" >&2
+        exit 1
       fi
-
-      username=$(printf '%s' '${base64encode(each.value.ssh.username)}' | base64 -d)
-      password=$(printf '%s' '${base64encode(each.value.ssh.password)}' | base64 -d)
-      id -u "$username" >/dev/null 2>&1 || useradd -m -s /bin/bash "$username"
-      printf '%s:%s\n' "$username" "$password" | chpasswd
-      usermod -aG "$sudo_group" "$username"
-      mkdir -p "/home/$username/.ssh"
-      chown -R "$username:$username" "/home/$username/.ssh"
       REMOTE_SCRIPT
     EOT
   }
 
-  triggers = {
-    vm_id = proxmox_virtual_environment_container.this[each.key].vm_id
+  depends_on = [
+    proxmox_virtual_environment_container.this
+  ]
+
+  lifecycle {
+    replace_triggered_by = [
+      proxmox_virtual_environment_container.this[each.key]
+    ]
   }
 }
 # https://registry.terraform.io/providers/bpg/proxmox/latest/docs/resources/download_file

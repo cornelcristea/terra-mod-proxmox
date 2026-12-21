@@ -120,13 +120,13 @@ and plural forms can be combined.
 
 ## SSH provisioning for containers
 
-Set `ssh.enabled` on a container to provision SSH and configure its user. The
-provisioner connects from the machine running Terraform/OpenTofu to the
-Proxmox host as `root`, then runs `pct exec` on that host. The local machine
-must have `sshpass` and SSH access to the Proxmox host.
+Set `ssh.enabled` on a container to provision SSH and allow password
+authentication for the container's root account. The provisioner connects
+from the machine running Terraform/OpenTofu to the Proxmox host as `root`, then
+runs `pct exec` on that host. The local machine must have `sshpass` and SSH
+access to the Proxmox host.
 
-Provide the Proxmox host and password with `proxmox_connection`, and set the
-SSH username and password per container:
+Provide the Proxmox host and password with `proxmox_connection`:
 
 ```hcl
 proxmox_connection = {
@@ -137,20 +137,18 @@ proxmox_connection = {
 proxmox_linux_containers = {
   app = {
     # Other container settings...
-    ssh = {
-      enabled  = true
-      username = "appuser"
-      password = var.app_ssh_password
-    }
+    ssh_enabled = true
   }
 }
 ```
 
-Treat these credentials as secrets. SSH setup supports Alpine, Arch Linux,
-CentOS, Debian, Devuan, Fedora, Gentoo, NixOS, openSUSE, and Ubuntu, with
-best-effort package-manager detection for unmanaged containers. When an SSH
-daemon is already active, package installation and service setup are skipped,
-but the requested user and password are still configured. NixOS may require
+The container's root account must already have a password configured. SSH
+setup supports Alpine, Arch Linux, CentOS, Debian, Devuan, Fedora, Gentoo,
+NixOS, openSUSE, and Ubuntu, with best-effort package-manager detection for
+unmanaged containers. When an SSH daemon is already active, package
+installation is skipped, but root SSH settings are applied and the daemon is
+restarted. Enabling root password SSH access has security implications; use a
+strong root password and restrict network access. NixOS may require
 declarative system configuration for a persistent SSH service; unmanaged
 images may not be fully compatible with automatic setup.
 
