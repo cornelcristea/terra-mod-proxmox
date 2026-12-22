@@ -81,7 +81,6 @@ variable "proxmox_linux_containers" {
     initialization = optional(object({
       dns = optional(object({
         domain  = optional(string)
-        server  = optional(string)
         servers = optional(list(string))
       }))
       entrypoint = optional(string)
@@ -221,7 +220,6 @@ variable "proxmox_virtual_machines" {
     bios       = optional(string)
     boot_order = optional(list(string))
     cdrom = optional(object({
-      enabled   = optional(bool)
       file_id   = optional(string)
       interface = optional(string)
     }))
@@ -366,7 +364,6 @@ variable "proxmox_virtual_machines" {
     network_device = optional(object({
       bridge       = optional(string)
       disconnected = optional(bool)
-      enabled      = optional(bool)
       firewall     = optional(bool)
       mac_address  = optional(string)
       model        = optional(string)
@@ -379,7 +376,6 @@ variable "proxmox_virtual_machines" {
     network_devices = optional(list(object({
       bridge       = optional(string)
       disconnected = optional(bool)
-      enabled      = optional(bool)
       firewall     = optional(bool)
       mac_address  = optional(string)
       model        = optional(string)

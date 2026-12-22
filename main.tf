@@ -540,7 +540,6 @@ resource "proxmox_virtual_environment_vm" "this" {
   dynamic "cdrom" {
     for_each = each.value.cdrom[*]
     content {
-      enabled   = cdrom.value.enabled
       file_id   = cdrom.value.file_id
       interface = cdrom.value.interface
     }
