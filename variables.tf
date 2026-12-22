@@ -85,7 +85,7 @@ variable "proxmox_linux_containers" {
         servers = optional(list(string))
       }))
       entrypoint = optional(string)
-      hostname   = optional(string)
+      # hostname   = optional(string) # covered by the item key
       ip_config = optional(object({
         ipv4 = optional(object({
           address = optional(string)

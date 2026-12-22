@@ -334,13 +334,12 @@ resource "proxmox_virtual_environment_container" "this" {
     for_each = each.value.initialization[*]
     content {
       entrypoint = initialization.value.entrypoint
-      hostname   = initialization.value.hostname
+      hostname   = each.key
 
       dynamic "dns" {
         for_each = initialization.value.dns[*]
         content {
           domain  = dns.value.domain
-          server  = dns.value.server
           servers = dns.value.servers
         }
       }
